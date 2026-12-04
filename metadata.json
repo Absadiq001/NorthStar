@@ -1,0 +1,6 @@
+{
+  "name": "Northstar",
+  "description": "Your Life. Your Ambition. One Direction. A private personal AI operating system and command centre for goals, tasks, projects, daily planning, quick capture, and AI Chief of Staff guidance.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

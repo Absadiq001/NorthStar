@@ -1,0 +1,811 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Global default-deny safety net
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // --- GLOBAL HARDENED HELPERS ---
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isOwner(userId) {
+      return isSignedIn() && request.auth.uid == userId;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isValidTimestamp(ts) {
+      return ts is timestamp && ts <= request.time;
+    }
+
+    function isOptionalString(data, field, maxLen) {
+      return !(field in data) || (data[field] is string && data[field].size() <= maxLen);
+    }
+
+    function isOptionalStringList(data, field, maxItems) {
+      return !(field in data) || (
+        data[field] is list &&
+        data[field].size() <= maxItems &&
+        (data[field].size() == 0 || data[field][0] is string)
+      );
+    }
+
+    // --- PHASE 1 VALIDATION BLUEPRINTS ---
+    function isValidUserProfile(data, userId) {
+      return data.userId is string && data.userId == userId &&
+             data.displayName is string && data.displayName.size() >= 1 && data.displayName.size() <= 80 &&
+             isOptionalString(data, 'email', 160) &&
+             isOptionalString(data, 'northStarStatement', 280) &&
+             isOptionalString(data, 'primaryRole', 80) &&
+             isOptionalStringList(data, 'focusDomains', 10) &&
+             (!('dailyFocusHours' in data) || (data.dailyFocusHours is int && data.dailyFocusHours >= 1 && data.dailyFocusHours <= 16)) &&
+             data.onboardingCompleted is bool &&
+             isValidTimestamp(data.createdAt) &&
+             isValidTimestamp(data.updatedAt);
+    }
+
+    function isValidTaskItem(data, userId) {
+      return data.userId is string && data.userId == userId &&
+             data.title is string && data.title.size() >= 1 && data.title.size() <= 160 &&
+             isOptionalString(data, 'description', 1000) &&
+             data.priority in ['CRITICAL', 'HIGH', 'MEDIUM', 'LOW'] &&
+             data.status in ['TODO', 'IN_PROGRESS', 'BLOCKED', 'DONE'] &&
+             data.category is string && data.category.size() >= 1 && data.category.size() <= 40 &&
+             isOptionalString(data, 'dueDate', 20) &&
+             data.recurrence in ['NONE', 'DAILY', 'WEEKLY', 'MONTHLY'] &&
+             isOptionalString(data, 'projectId', 128) &&
+             isOptionalString(data, 'goalId', 128) &&
+             data.estimatedMinutes is int && data.estimatedMinutes >= 0 && data.estimatedMinutes <= 1440 &&
+             isValidTimestamp(data.createdAt) &&
+             isValidTimestamp(data.updatedAt);
+    }
+
+    function isValidProjectItem(data, userId) {
+      return data.userId is string && data.userId == userId &&
+             data.name is string && data.name.size() >= 1 && data.name.size() <= 120 &&
+             isOptionalString(data, 'summary', 1000) &&
+             data.domain is string && data.domain.size() >= 1 && data.domain.size() <= 40 &&
+             data.status in ['ACTIVE', 'ON_HOLD', 'COMPLETED', 'ARCHIVED'] &&
+             isOptionalString(data, 'targetDate', 20) &&
+             data.progressPercent is int && data.progressPercent >= 0 && data.progressPercent <= 100 &&
+             isOptionalString(data, 'nextAction', 200) &&
+             isValidTimestamp(data.createdAt) &&
+             isValidTimestamp(data.updatedAt);
+    }
+
+    function isValidGoalItem(data, userId) {
+      return data.userId is string && data.userId == userId &&
+             data.title is string && data.title.size() >= 1 && data.title.size() <= 140 &&
+             isOptionalString(data, 'description', 800) &&
+             data.domain is string && data.domain.size() >= 1 && data.domain.size() <= 40 &&
+             data.horizon in ['WEEKLY', 'MONTHLY', 'QUARTERLY', 'YEARLY'] &&
+             data.status in ['ACTIVE', 'ACHIEVED', 'PAUSED'] &&
+             isOptionalString(data, 'targetDate', 20) &&
+             data.targetValue is int && data.targetValue >= 1 && data.targetValue <= 100000 &&
+             data.currentValue is int && data.currentValue >= 0 && data.currentValue <= 100000 &&
+             data.unit is string && data.unit.size() >= 1 && data.unit.size() <= 30 &&
+             isOptionalStringList(data, 'milestones', 20) &&
+             isOptionalStringList(data, 'completedMilestones', 20) &&
+             data.habitStreakDays is int && data.habitStreakDays >= 0 && data.habitStreakDays <= 10000 &&
+             isOptionalString(data, 'lastCheckInDate', 20) &&
+             isValidTimestamp(data.createdAt) &&
+             isValidTimestamp(data.updatedAt);
+    }
+
+    function isValidPlannerBlock(data, userId) {
+      return data.userId is string && data.userId == userId &&
+             data.date is string && data.date.size() >= 8 && data.date.size() <= 20 &&
+             data.startMinutes is int && data.startMinutes >= 0 && data.startMinutes <= 1439 &&
+             data.durationMinutes is int && data.durationMinutes >= 15 && data.durationMinutes <= 720 &&
+             data.title is string && data.title.size() >= 1 && data.title.size() <= 140 &&
+             data.blockType in ['DEEP_WORK', 'ADMIN', 'MEETING', 'RESEARCH', 'HABIT', 'RECOVERY'] &&
+             isOptionalString(data, 'linkedTaskId', 128) &&
+             isOptionalString(data, 'notes', 500) &&
+             data.completed is bool &&
+             isValidTimestamp(data.createdAt) &&
+             isValidTimestamp(data.updatedAt);
+    }
+
+    function isValidCaptureItem(data, userId) {
+      return data.userId is string && data.userId == userId &&
+             data.title is string && data.title.size() >= 1 && data.title.size() <= 140 &&
+             data.content is string && data.content.size() >= 1 && data.content.size() <= 4000 &&
+             data.captureType in ['IDEA', 'NOTE', 'VOICE_TRANSCRIPT'] &&
+             isOptionalStringList(data, 'tags', 10) &&
+             data.processed is bool &&
+             isOptionalString(data, 'linkedTaskId', 128) &&
+             isValidTimestamp(data.createdAt) &&
+             isValidTimestamp(data.updatedAt);
+    }
+
+    function isValidChiefOfStaffMessage(data, userId) {
+      return data.userId is string && data.userId == userId &&
+             data.role in ['USER', 'ASSISTANT'] &&
+             data.content is string && data.content.size() >= 1 && data.content.size() <= 12000 &&
+             isOptionalString(data, 'contextSnapshot', 400) &&
+             isValidTimestamp(data.createdAt) &&
+             isValidTimestamp(data.updatedAt);
+    }
+
+    // --- PHASE 2 VALIDATION BLUEPRINTS ---
+    function isValidFocusSession(data, userId) {
+      return data.userId is string && data.userId == userId &&
+             data.title is string && data.title.size() >= 1 && data.title.size() <= 140 &&
+             data.preset in ['CLASSIC_25_5', 'DEEP_50_10', 'ULTRA_90_20', 'CUSTOM'] &&
+             data.focusMinutes is int && data.focusMinutes >= 1 && data.focusMinutes <= 240 &&
+             data.actualSeconds is int && data.actualSeconds >= 0 && data.actualSeconds <= 14400 &&
+             data.date is string && data.date.size() >= 8 && data.date.size() <= 20 &&
+             isOptionalString(data, 'linkedTaskId', 128) &&
+             isOptionalString(data, 'linkedBlockId', 128) &&
+             data.completed is bool &&
+             isOptionalString(data, 'notes', 500) &&
+             isValidTimestamp(data.createdAt) &&
+             isValidTimestamp(data.updatedAt);
+    }
+
+    function isValidResearchItem(data, userId) {
+      return data.userId is string && data.userId == userId &&
+             data.itemType in ['MILESTONE', 'LITERATURE', 'NOTE', 'SUPERVISOR_MEETING'] &&
+             data.title is string && data.title.size() >= 1 && data.title.size() <= 160 &&
+             isOptionalString(data, 'authorsOrSpeaker', 160) &&
+             isOptionalString(data, 'venueOrTopic', 120) &&
+             isOptionalString(data, 'date', 20) &&
+             data.status in ['PLANNED', 'IN_PROGRESS', 'READING', 'REVIEWED', 'COMPLETED'] &&
+             isOptionalString(data, 'notes', 4000) &&
+             isOptionalStringList(data, 'actionItems', 15) &&
+             isValidTimestamp(data.createdAt) &&
+             isValidTimestamp(data.updatedAt);
+    }
+
+    function isValidScholarshipItem(data, userId) {
+      return data.userId is string && data.userId == userId &&
+             data.name is string && data.name.size() >= 1 && data.name.size() <= 160 &&
+             data.institution is string && data.institution.size() >= 1 && data.institution.size() <= 120 &&
+             isOptionalString(data, 'fundingDetails', 160) &&
+             isOptionalString(data, 'deadline', 20) &&
+             data.status in ['RESEARCHING', 'ELIGIBLE', 'IN_PROGRESS', 'SUBMITTED', 'INTERVIEW', 'AWARDED', 'DECLINED'] &&
+             isOptionalString(data, 'eligibilityNotes', 1000) &&
+             isOptionalStringList(data, 'requiredDocs', 15) &&
+             isOptionalStringList(data, 'completedDocs', 15) &&
+             isOptionalString(data, 'portalUrl', 300) &&
+             isValidTimestamp(data.createdAt) &&
+             isValidTimestamp(data.updatedAt);
+    }
+
+    function isValidFinanceEntry(data, userId) {
+      return data.userId is string && data.userId == userId &&
+             data.entryType in ['INCOME', 'EXPENSE'] &&
+             data.title is string && data.title.size() >= 1 && data.title.size() <= 140 &&
+             data.category is string && data.category.size() >= 1 && data.category.size() <= 40 &&
+             data.amountCents is int && data.amountCents >= 1 && data.amountCents <= 1000000000 &&
+             data.currency is string && data.currency.size() >= 1 && data.currency.size() <= 8 &&
+             data.date is string && data.date.size() >= 8 && data.date.size() <= 20 &&
+             isOptionalString(data, 'notes', 500) &&
+             isValidTimestamp(data.createdAt) &&
+             isValidTimestamp(data.updatedAt);
+    }
+
+    function isValidFinanceGoal(data, userId) {
+      return data.userId is string && data.userId == userId &&
+             data.goalType in ['BUDGET', 'SAVINGS'] &&
+             data.name is string && data.name.size() >= 1 && data.name.size() <= 120 &&
+             data.category is string && data.category.size() >= 1 && data.category.size() <= 40 &&
+             data.targetCents is int && data.targetCents >= 1 && data.targetCents <= 1000000000 &&
+             data.savedCents is int && data.savedCents >= 0 && data.savedCents <= 1000000000 &&
+             data.currency is string && data.currency.size() >= 1 && data.currency.size() <= 8 &&
+             isOptionalString(data, 'targetDate', 20) &&
+             isValidTimestamp(data.createdAt) &&
+             isValidTimestamp(data.updatedAt);
+    }
+
+    function isValidCareerItem(data, userId) {
+      return data.userId is string && data.userId == userId &&
+             data.itemType in ['LEARNING_PATH', 'COURSE', 'SKILL', 'PORTFOLIO'] &&
+             data.title is string && data.title.size() >= 1 && data.title.size() <= 140 &&
+             isOptionalString(data, 'providerOrStack', 120) &&
+             data.status in ['PLANNED', 'ACTIVE', 'COMPLETED'] &&
+             data.progressPercent is int && data.progressPercent >= 0 && data.progressPercent <= 100 &&
+             isOptionalString(data, 'targetDate', 20) &&
+             isOptionalString(data, 'notes', 1000) &&
+             isValidTimestamp(data.createdAt) &&
+             isValidTimestamp(data.updatedAt);
+    }
+
+    function isValidVentureItem(data, userId) {
+      return data.userId is string && data.userId == userId &&
+             data.itemType in ['VENTURE', 'CONTACT', 'CONTENT'] &&
+             data.ventureName is string && data.ventureName.size() >= 1 && data.ventureName.size() <= 100 &&
+             data.title is string && data.title.size() >= 1 && data.title.size() <= 140 &&
+             isOptionalString(data, 'roleOrChannel', 100) &&
+             isOptionalString(data, 'contactInfo', 160) &&
+             data.status in ['IDEA', 'ACTIVE', 'DRAFT', 'SCHEDULED', 'PUBLISHED', 'PAUSED'] &&
+             isOptionalString(data, 'scheduledDate', 20) &&
+             isOptionalString(data, 'notes', 1000) &&
+             isValidTimestamp(data.createdAt) &&
+             isValidTimestamp(data.updatedAt);
+    }
+
+    function isValidWeeklyReview(data, userId) {
+      return data.userId is string && data.userId == userId &&
+             data.weekStartDate is string && data.weekStartDate.size() >= 8 && data.weekStartDate.size() <= 20 &&
+             data.wins is string && data.wins.size() >= 1 && data.wins.size() <= 2000 &&
+             isOptionalString(data, 'blockers', 2000) &&
+             isOptionalString(data, 'nextWeekPriorities', 2000) &&
+             data.energyRating is int && data.energyRating >= 1 && data.energyRating <= 5 &&
+             data.tasksCompletedCount is int && data.tasksCompletedCount >= 0 && data.tasksCompletedCount <= 10000 &&
+             data.focusMinutesLogged is int && data.focusMinutesLogged >= 0 && data.focusMinutesLogged <= 100000 &&
+             isValidTimestamp(data.createdAt) &&
+             isValidTimestamp(data.updatedAt);
+    }
+
+    function isValidAppRestrictionRule(data, userId) {
+      return data.userId is string && data.userId == userId &&
+             data.packageName is string && data.packageName.size() >= 1 && data.packageName.size() <= 160 &&
+             data.appLabel is string && data.appLabel.size() >= 1 && data.appLabel.size() <= 80 &&
+             data.category in ['SOCIAL', 'VIDEO', 'GAMING', 'NEWS', 'OTHER'] &&
+             data.dailyLimitMinutes is int && data.dailyLimitMinutes >= 0 && data.dailyLimitMinutes <= 720 &&
+             data.blockDuringFocus is bool &&
+             data.requireIntentionPause is bool &&
+             data.pauseSeconds is int && data.pauseSeconds >= 5 && data.pauseSeconds <= 60 &&
+             data.hiddenFromHome is bool &&
+             data.pinnedEssential is bool &&
+             data.blockedAttempts is int && data.blockedAttempts >= 0 && data.blockedAttempts <= 100000 &&
+             isValidTimestamp(data.createdAt) &&
+             isValidTimestamp(data.updatedAt);
+    }
+
+    function isValidFocusSchedule(data, userId) {
+      return data.userId is string && data.userId == userId &&
+             data.name is string && data.name.size() >= 1 && data.name.size() <= 100 &&
+             data.startMinutes is int && data.startMinutes >= 0 && data.startMinutes <= 1439 &&
+             data.endMinutes is int && data.endMinutes >= 0 && data.endMinutes <= 1439 &&
+             isOptionalStringList(data, 'daysOfWeek', 7) &&
+             data.strictMode is bool &&
+             data.autoDnd is bool &&
+             data.enabled is bool &&
+             isValidTimestamp(data.createdAt) &&
+             isValidTimestamp(data.updatedAt);
+    }
+
+    // --- USER PROFILE & PRIVATE SUBCOLLECTIONS ---
+    match /users/{userId} {
+      allow get: if isOwner(userId) && isValidId(userId);
+      allow list: if false;
+
+      allow create: if isOwner(userId) &&
+                       isValidId(userId) &&
+                       incoming().keys().hasAll(['userId', 'displayName', 'onboardingCompleted', 'createdAt', 'updatedAt']) &&
+                       incoming().keys().hasOnly([
+                         'userId', 'displayName', 'email', 'northStarStatement', 'primaryRole',
+                         'focusDomains', 'dailyFocusHours', 'onboardingCompleted', 'createdAt', 'updatedAt'
+                       ]) &&
+                       isValidUserProfile(incoming(), userId);
+
+      allow update: if isOwner(userId) &&
+                       isValidId(userId) &&
+                       isValidUserProfile(incoming(), userId) &&
+                       incoming().userId == existing().userId &&
+                       incoming().createdAt == existing().createdAt &&
+                       incoming().diff(existing()).affectedKeys().hasOnly([
+                         'displayName', 'email', 'northStarStatement', 'primaryRole',
+                         'focusDomains', 'dailyFocusHours', 'onboardingCompleted', 'updatedAt'
+                       ]);
+
+      allow delete: if isOwner(userId) && isValidId(userId);
+
+      // 1. Tasks
+      match /tasks/{taskId} {
+        allow get: if isOwner(userId) && isValidId(taskId);
+        allow list: if isOwner(userId);
+
+        allow create: if isOwner(userId) &&
+                         isValidId(taskId) &&
+                         incoming().keys().hasAll([
+                           'userId', 'title', 'priority', 'status', 'category',
+                           'recurrence', 'estimatedMinutes', 'createdAt', 'updatedAt'
+                         ]) &&
+                         incoming().keys().hasOnly([
+                           'userId', 'title', 'description', 'priority', 'status', 'category',
+                           'dueDate', 'recurrence', 'projectId', 'goalId', 'estimatedMinutes',
+                           'createdAt', 'updatedAt'
+                         ]) &&
+                         isValidTaskItem(incoming(), userId);
+
+        allow update: if isOwner(userId) &&
+                         isValidId(taskId) &&
+                         isValidTaskItem(incoming(), userId) &&
+                         incoming().userId == existing().userId &&
+                         incoming().createdAt == existing().createdAt && (
+                           incoming().diff(existing()).affectedKeys().hasOnly(['status', 'updatedAt']) ||
+                           incoming().diff(existing()).affectedKeys().hasOnly([
+                             'title', 'description', 'priority', 'status', 'category',
+                             'dueDate', 'recurrence', 'projectId', 'goalId', 'estimatedMinutes', 'updatedAt'
+                           ])
+                         );
+
+        allow delete: if isOwner(userId) && isValidId(taskId);
+      }
+
+      // 2. Projects
+      match /projects/{projectId} {
+        allow get: if isOwner(userId) && isValidId(projectId);
+        allow list: if isOwner(userId);
+
+        allow create: if isOwner(userId) &&
+                         isValidId(projectId) &&
+                         incoming().keys().hasAll([
+                           'userId', 'name', 'domain', 'status', 'progressPercent', 'createdAt', 'updatedAt'
+                         ]) &&
+                         incoming().keys().hasOnly([
+                           'userId', 'name', 'summary', 'domain', 'status', 'targetDate',
+                           'progressPercent', 'nextAction', 'createdAt', 'updatedAt'
+                         ]) &&
+                         isValidProjectItem(incoming(), userId);
+
+        allow update: if isOwner(userId) &&
+                         isValidId(projectId) &&
+                         isValidProjectItem(incoming(), userId) &&
+                         incoming().userId == existing().userId &&
+                         incoming().createdAt == existing().createdAt && (
+                           incoming().diff(existing()).affectedKeys().hasOnly(['status', 'progressPercent', 'nextAction', 'updatedAt']) ||
+                           incoming().diff(existing()).affectedKeys().hasOnly([
+                             'name', 'summary', 'domain', 'status', 'targetDate',
+                             'progressPercent', 'nextAction', 'updatedAt'
+                           ])
+                         );
+
+        allow delete: if isOwner(userId) && isValidId(projectId);
+      }
+
+      // 3. Goals & Habits
+      match /goals/{goalId} {
+        allow get: if isOwner(userId) && isValidId(goalId);
+        allow list: if isOwner(userId);
+
+        allow create: if isOwner(userId) &&
+                         isValidId(goalId) &&
+                         incoming().keys().hasAll([
+                           'userId', 'title', 'domain', 'horizon', 'status',
+                           'targetValue', 'currentValue', 'unit', 'habitStreakDays',
+                           'createdAt', 'updatedAt'
+                         ]) &&
+                         incoming().keys().hasOnly([
+                           'userId', 'title', 'description', 'domain', 'horizon', 'status',
+                           'targetDate', 'targetValue', 'currentValue', 'unit',
+                           'milestones', 'completedMilestones', 'habitStreakDays', 'lastCheckInDate',
+                           'createdAt', 'updatedAt'
+                         ]) &&
+                         isValidGoalItem(incoming(), userId);
+
+        allow update: if isOwner(userId) &&
+                         isValidId(goalId) &&
+                         isValidGoalItem(incoming(), userId) &&
+                         incoming().userId == existing().userId &&
+                         incoming().createdAt == existing().createdAt && (
+                           incoming().diff(existing()).affectedKeys().hasOnly([
+                             'currentValue', 'completedMilestones', 'habitStreakDays', 'lastCheckInDate', 'status', 'updatedAt'
+                           ]) ||
+                           incoming().diff(existing()).affectedKeys().hasOnly([
+                             'title', 'description', 'domain', 'horizon', 'status',
+                             'targetDate', 'targetValue', 'currentValue', 'unit',
+                             'milestones', 'completedMilestones', 'habitStreakDays', 'lastCheckInDate', 'updatedAt'
+                           ])
+                         );
+
+        allow delete: if isOwner(userId) && isValidId(goalId);
+      }
+
+      // 4. Daily Planner Blocks
+      match /planner_blocks/{blockId} {
+        allow get: if isOwner(userId) && isValidId(blockId);
+        allow list: if isOwner(userId);
+
+        allow create: if isOwner(userId) &&
+                         isValidId(blockId) &&
+                         incoming().keys().hasAll([
+                           'userId', 'date', 'startMinutes', 'durationMinutes', 'title',
+                           'blockType', 'completed', 'createdAt', 'updatedAt'
+                         ]) &&
+                         incoming().keys().hasOnly([
+                           'userId', 'date', 'startMinutes', 'durationMinutes', 'title',
+                           'blockType', 'linkedTaskId', 'notes', 'completed', 'createdAt', 'updatedAt'
+                         ]) &&
+                         isValidPlannerBlock(incoming(), userId);
+
+        allow update: if isOwner(userId) &&
+                         isValidId(blockId) &&
+                         isValidPlannerBlock(incoming(), userId) &&
+                         incoming().userId == existing().userId &&
+                         incoming().createdAt == existing().createdAt && (
+                           incoming().diff(existing()).affectedKeys().hasOnly(['completed', 'updatedAt']) ||
+                           incoming().diff(existing()).affectedKeys().hasOnly([
+                             'date', 'startMinutes', 'durationMinutes', 'title',
+                             'blockType', 'linkedTaskId', 'notes', 'completed', 'updatedAt'
+                           ])
+                         );
+
+        allow delete: if isOwner(userId) && isValidId(blockId);
+      }
+
+      // 5. Quick Captures
+      match /captures/{captureId} {
+        allow get: if isOwner(userId) && isValidId(captureId);
+        allow list: if isOwner(userId);
+
+        allow create: if isOwner(userId) &&
+                         isValidId(captureId) &&
+                         incoming().keys().hasAll([
+                           'userId', 'title', 'content', 'captureType', 'processed', 'createdAt', 'updatedAt'
+                         ]) &&
+                         incoming().keys().hasOnly([
+                           'userId', 'title', 'content', 'captureType', 'tags',
+                           'processed', 'linkedTaskId', 'createdAt', 'updatedAt'
+                         ]) &&
+                         isValidCaptureItem(incoming(), userId);
+
+        allow update: if isOwner(userId) &&
+                         isValidId(captureId) &&
+                         isValidCaptureItem(incoming(), userId) &&
+                         incoming().userId == existing().userId &&
+                         incoming().createdAt == existing().createdAt && (
+                           incoming().diff(existing()).affectedKeys().hasOnly(['processed', 'linkedTaskId', 'updatedAt']) ||
+                           incoming().diff(existing()).affectedKeys().hasOnly([
+                             'title', 'content', 'captureType', 'tags', 'processed', 'linkedTaskId', 'updatedAt'
+                           ])
+                         );
+
+        allow delete: if isOwner(userId) && isValidId(captureId);
+      }
+
+      // 6. AI Chief of Staff Messages
+      match /ai_messages/{messageId} {
+        allow get: if isOwner(userId) && isValidId(messageId);
+        allow list: if isOwner(userId);
+
+        allow create: if isOwner(userId) &&
+                         isValidId(messageId) &&
+                         incoming().keys().hasAll([
+                           'userId', 'role', 'content', 'createdAt', 'updatedAt'
+                         ]) &&
+                         incoming().keys().hasOnly([
+                           'userId', 'role', 'content', 'contextSnapshot', 'createdAt', 'updatedAt'
+                         ]) &&
+                         isValidChiefOfStaffMessage(incoming(), userId);
+
+        allow update: if false;
+        allow delete: if isOwner(userId) && isValidId(messageId);
+      }
+
+      // 7. Focus / Pomodoro Sessions
+      match /focus_sessions/{sessionId} {
+        allow get: if isOwner(userId) && isValidId(sessionId);
+        allow list: if isOwner(userId);
+
+        allow create: if isOwner(userId) &&
+                         isValidId(sessionId) &&
+                         incoming().keys().hasAll([
+                           'userId', 'title', 'preset', 'focusMinutes', 'actualSeconds',
+                           'date', 'completed', 'createdAt', 'updatedAt'
+                         ]) &&
+                         incoming().keys().hasOnly([
+                           'userId', 'title', 'preset', 'focusMinutes', 'actualSeconds',
+                           'date', 'linkedTaskId', 'linkedBlockId', 'completed', 'notes',
+                           'createdAt', 'updatedAt'
+                         ]) &&
+                         isValidFocusSession(incoming(), userId);
+
+        allow update: if isOwner(userId) &&
+                         isValidId(sessionId) &&
+                         isValidFocusSession(incoming(), userId) &&
+                         incoming().userId == existing().userId &&
+                         incoming().createdAt == existing().createdAt &&
+                         incoming().diff(existing()).affectedKeys().hasOnly([
+                           'title', 'notes', 'completed', 'actualSeconds', 'updatedAt'
+                         ]);
+
+        allow delete: if isOwner(userId) && isValidId(sessionId);
+      }
+
+      // 8. Academic & Research Workspace
+      match /research_items/{itemId} {
+        allow get: if isOwner(userId) && isValidId(itemId);
+        allow list: if isOwner(userId);
+
+        allow create: if isOwner(userId) &&
+                         isValidId(itemId) &&
+                         incoming().keys().hasAll([
+                           'userId', 'itemType', 'title', 'status', 'createdAt', 'updatedAt'
+                         ]) &&
+                         incoming().keys().hasOnly([
+                           'userId', 'itemType', 'title', 'authorsOrSpeaker', 'venueOrTopic',
+                           'date', 'status', 'notes', 'actionItems', 'createdAt', 'updatedAt'
+                         ]) &&
+                         isValidResearchItem(incoming(), userId);
+
+        allow update: if isOwner(userId) &&
+                         isValidId(itemId) &&
+                         isValidResearchItem(incoming(), userId) &&
+                         incoming().userId == existing().userId &&
+                         incoming().createdAt == existing().createdAt && (
+                           incoming().diff(existing()).affectedKeys().hasOnly(['status', 'updatedAt']) ||
+                           incoming().diff(existing()).affectedKeys().hasOnly([
+                             'itemType', 'title', 'authorsOrSpeaker', 'venueOrTopic',
+                             'date', 'status', 'notes', 'actionItems', 'updatedAt'
+                           ])
+                         );
+
+        allow delete: if isOwner(userId) && isValidId(itemId);
+      }
+
+      // 9. Scholarships & Opportunities
+      match /scholarships/{scholarshipId} {
+        allow get: if isOwner(userId) && isValidId(scholarshipId);
+        allow list: if isOwner(userId);
+
+        allow create: if isOwner(userId) &&
+                         isValidId(scholarshipId) &&
+                         incoming().keys().hasAll([
+                           'userId', 'name', 'institution', 'status', 'createdAt', 'updatedAt'
+                         ]) &&
+                         incoming().keys().hasOnly([
+                           'userId', 'name', 'institution', 'fundingDetails', 'deadline',
+                           'status', 'eligibilityNotes', 'requiredDocs', 'completedDocs',
+                           'portalUrl', 'createdAt', 'updatedAt'
+                         ]) &&
+                         isValidScholarshipItem(incoming(), userId);
+
+        allow update: if isOwner(userId) &&
+                         isValidId(scholarshipId) &&
+                         isValidScholarshipItem(incoming(), userId) &&
+                         incoming().userId == existing().userId &&
+                         incoming().createdAt == existing().createdAt && (
+                           incoming().diff(existing()).affectedKeys().hasOnly(['status', 'completedDocs', 'updatedAt']) ||
+                           incoming().diff(existing()).affectedKeys().hasOnly([
+                             'name', 'institution', 'fundingDetails', 'deadline',
+                             'status', 'eligibilityNotes', 'requiredDocs', 'completedDocs',
+                             'portalUrl', 'updatedAt'
+                           ])
+                         );
+
+        allow delete: if isOwner(userId) && isValidId(scholarshipId);
+      }
+
+      // 10. Personal Finance Entries
+      match /finance_entries/{entryId} {
+        allow get: if isOwner(userId) && isValidId(entryId);
+        allow list: if isOwner(userId);
+
+        allow create: if isOwner(userId) &&
+                         isValidId(entryId) &&
+                         incoming().keys().hasAll([
+                           'userId', 'entryType', 'title', 'category', 'amountCents',
+                           'currency', 'date', 'createdAt', 'updatedAt'
+                         ]) &&
+                         incoming().keys().hasOnly([
+                           'userId', 'entryType', 'title', 'category', 'amountCents',
+                           'currency', 'date', 'notes', 'createdAt', 'updatedAt'
+                         ]) &&
+                         isValidFinanceEntry(incoming(), userId);
+
+        allow update: if isOwner(userId) &&
+                         isValidId(entryId) &&
+                         isValidFinanceEntry(incoming(), userId) &&
+                         incoming().userId == existing().userId &&
+                         incoming().createdAt == existing().createdAt &&
+                         incoming().diff(existing()).affectedKeys().hasOnly([
+                           'entryType', 'title', 'category', 'amountCents',
+                           'currency', 'date', 'notes', 'updatedAt'
+                         ]);
+
+        allow delete: if isOwner(userId) && isValidId(entryId);
+      }
+
+      // 11. Personal Finance Budgets & Savings Goals
+      match /finance_goals/{goalId} {
+        allow get: if isOwner(userId) && isValidId(goalId);
+        allow list: if isOwner(userId);
+
+        allow create: if isOwner(userId) &&
+                         isValidId(goalId) &&
+                         incoming().keys().hasAll([
+                           'userId', 'goalType', 'name', 'category', 'targetCents',
+                           'savedCents', 'currency', 'createdAt', 'updatedAt'
+                         ]) &&
+                         incoming().keys().hasOnly([
+                           'userId', 'goalType', 'name', 'category', 'targetCents',
+                           'savedCents', 'currency', 'targetDate', 'createdAt', 'updatedAt'
+                         ]) &&
+                         isValidFinanceGoal(incoming(), userId);
+
+        allow update: if isOwner(userId) &&
+                         isValidId(goalId) &&
+                         isValidFinanceGoal(incoming(), userId) &&
+                         incoming().userId == existing().userId &&
+                         incoming().createdAt == existing().createdAt && (
+                           incoming().diff(existing()).affectedKeys().hasOnly(['savedCents', 'updatedAt']) ||
+                           incoming().diff(existing()).affectedKeys().hasOnly([
+                             'goalType', 'name', 'category', 'targetCents',
+                             'savedCents', 'currency', 'targetDate', 'updatedAt'
+                           ])
+                         );
+
+        allow delete: if isOwner(userId) && isValidId(goalId);
+      }
+
+      // 12. Career Development
+      match /career_items/{itemId} {
+        allow get: if isOwner(userId) && isValidId(itemId);
+        allow list: if isOwner(userId);
+
+        allow create: if isOwner(userId) &&
+                         isValidId(itemId) &&
+                         incoming().keys().hasAll([
+                           'userId', 'itemType', 'title', 'status', 'progressPercent', 'createdAt', 'updatedAt'
+                         ]) &&
+                         incoming().keys().hasOnly([
+                           'userId', 'itemType', 'title', 'providerOrStack', 'status',
+                           'progressPercent', 'targetDate', 'notes', 'createdAt', 'updatedAt'
+                         ]) &&
+                         isValidCareerItem(incoming(), userId);
+
+        allow update: if isOwner(userId) &&
+                         isValidId(itemId) &&
+                         isValidCareerItem(incoming(), userId) &&
+                         incoming().userId == existing().userId &&
+                         incoming().createdAt == existing().createdAt && (
+                           incoming().diff(existing()).affectedKeys().hasOnly(['status', 'progressPercent', 'updatedAt']) ||
+                           incoming().diff(existing()).affectedKeys().hasOnly([
+                             'itemType', 'title', 'providerOrStack', 'status',
+                             'progressPercent', 'targetDate', 'notes', 'updatedAt'
+                           ])
+                         );
+
+        allow delete: if isOwner(userId) && isValidId(itemId);
+      }
+
+      // 13. Business & Ventures Hub
+      match /venture_items/{itemId} {
+        allow get: if isOwner(userId) && isValidId(itemId);
+        allow list: if isOwner(userId);
+
+        allow create: if isOwner(userId) &&
+                         isValidId(itemId) &&
+                         incoming().keys().hasAll([
+                           'userId', 'itemType', 'ventureName', 'title', 'status', 'createdAt', 'updatedAt'
+                         ]) &&
+                         incoming().keys().hasOnly([
+                           'userId', 'itemType', 'ventureName', 'title', 'roleOrChannel',
+                           'contactInfo', 'status', 'scheduledDate', 'notes', 'createdAt', 'updatedAt'
+                         ]) &&
+                         isValidVentureItem(incoming(), userId);
+
+        allow update: if isOwner(userId) &&
+                         isValidId(itemId) &&
+                         isValidVentureItem(incoming(), userId) &&
+                         incoming().userId == existing().userId &&
+                         incoming().createdAt == existing().createdAt && (
+                           incoming().diff(existing()).affectedKeys().hasOnly(['status', 'updatedAt']) ||
+                           incoming().diff(existing()).affectedKeys().hasOnly([
+                             'itemType', 'ventureName', 'title', 'roleOrChannel',
+                             'contactInfo', 'status', 'scheduledDate', 'notes', 'updatedAt'
+                           ])
+                         );
+
+        allow delete: if isOwner(userId) && isValidId(itemId);
+      }
+
+      // 14. Weekly Reviews
+      match /weekly_reviews/{reviewId} {
+        allow get: if isOwner(userId) && isValidId(reviewId);
+        allow list: if isOwner(userId);
+
+        allow create: if isOwner(userId) &&
+                         isValidId(reviewId) &&
+                         incoming().keys().hasAll([
+                           'userId', 'weekStartDate', 'wins', 'energyRating',
+                           'tasksCompletedCount', 'focusMinutesLogged', 'createdAt', 'updatedAt'
+                         ]) &&
+                         incoming().keys().hasOnly([
+                           'userId', 'weekStartDate', 'wins', 'blockers', 'nextWeekPriorities',
+                           'energyRating', 'tasksCompletedCount', 'focusMinutesLogged',
+                           'createdAt', 'updatedAt'
+                         ]) &&
+                         isValidWeeklyReview(incoming(), userId);
+
+        allow update: if isOwner(userId) &&
+                         isValidId(reviewId) &&
+                         isValidWeeklyReview(incoming(), userId) &&
+                         incoming().userId == existing().userId &&
+                         incoming().createdAt == existing().createdAt &&
+                         incoming().diff(existing()).affectedKeys().hasOnly([
+                           'weekStartDate', 'wins', 'blockers', 'nextWeekPriorities',
+                           'energyRating', 'tasksCompletedCount', 'focusMinutesLogged', 'updatedAt'
+                         ]);
+
+        allow delete: if isOwner(userId) && isValidId(reviewId);
+      }
+
+      // 15. Total Focus App Restriction Rules
+      match /focus_rules/{ruleId} {
+        allow get: if isOwner(userId) && isValidId(ruleId);
+        allow list: if isOwner(userId);
+
+        allow create: if isOwner(userId) &&
+                         isValidId(ruleId) &&
+                         incoming().keys().hasAll([
+                           'userId', 'packageName', 'appLabel', 'category', 'dailyLimitMinutes',
+                           'blockDuringFocus', 'requireIntentionPause', 'pauseSeconds',
+                           'hiddenFromHome', 'pinnedEssential', 'blockedAttempts',
+                           'createdAt', 'updatedAt'
+                         ]) &&
+                         incoming().keys().hasOnly([
+                           'userId', 'packageName', 'appLabel', 'category', 'dailyLimitMinutes',
+                           'blockDuringFocus', 'requireIntentionPause', 'pauseSeconds',
+                           'hiddenFromHome', 'pinnedEssential', 'blockedAttempts',
+                           'createdAt', 'updatedAt'
+                         ]) &&
+                         isValidAppRestrictionRule(incoming(), userId);
+
+        allow update: if isOwner(userId) &&
+                         isValidId(ruleId) &&
+                         isValidAppRestrictionRule(incoming(), userId) &&
+                         incoming().userId == existing().userId &&
+                         incoming().createdAt == existing().createdAt && (
+                           incoming().diff(existing()).affectedKeys().hasOnly(['blockedAttempts', 'updatedAt']) ||
+                           incoming().diff(existing()).affectedKeys().hasOnly([
+                             'packageName', 'appLabel', 'category', 'dailyLimitMinutes',
+                             'blockDuringFocus', 'requireIntentionPause', 'pauseSeconds',
+                             'hiddenFromHome', 'pinnedEssential', 'blockedAttempts', 'updatedAt'
+                           ])
+                         );
+
+        allow delete: if isOwner(userId) && isValidId(ruleId);
+      }
+
+      // 16. Total Focus Recurring Schedules
+      match /focus_schedules/{scheduleId} {
+        allow get: if isOwner(userId) && isValidId(scheduleId);
+        allow list: if isOwner(userId);
+
+        allow create: if isOwner(userId) &&
+                         isValidId(scheduleId) &&
+                         incoming().keys().hasAll([
+                           'userId', 'name', 'startMinutes', 'endMinutes',
+                           'strictMode', 'autoDnd', 'enabled', 'createdAt', 'updatedAt'
+                         ]) &&
+                         incoming().keys().hasOnly([
+                           'userId', 'name', 'startMinutes', 'endMinutes', 'daysOfWeek',
+                           'strictMode', 'autoDnd', 'enabled', 'createdAt', 'updatedAt'
+                         ]) &&
+                         isValidFocusSchedule(incoming(), userId);
+
+        allow update: if isOwner(userId) &&
+                         isValidId(scheduleId) &&
+                         isValidFocusSchedule(incoming(), userId) &&
+                         incoming().userId == existing().userId &&
+                         incoming().createdAt == existing().createdAt && (
+                           incoming().diff(existing()).affectedKeys().hasOnly(['enabled', 'updatedAt']) ||
+                           incoming().diff(existing()).affectedKeys().hasOnly([
+                             'name', 'startMinutes', 'endMinutes', 'daysOfWeek',
+                             'strictMode', 'autoDnd', 'enabled', 'updatedAt'
+                           ])
+                         );
+
+        allow delete: if isOwner(userId) && isValidId(scheduleId);
+      }
+    }
+  }
+}

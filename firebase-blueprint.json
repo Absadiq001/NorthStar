@@ -1,0 +1,394 @@
+{
+  "entities": {
+    "UserProfile": {
+      "title": "UserProfile",
+      "description": "Authenticated user's personal Northstar profile and onboarding preferences.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string", "description": "Firebase Auth UID matching document ID." },
+        "displayName": { "type": "string", "description": "Preferred user display name (1..80 chars)." },
+        "email": { "type": "string", "description": "Authenticated Google email address." },
+        "northStarStatement": { "type": "string", "description": "Personal direction or overarching ambition (0..280 chars)." },
+        "primaryRole": { "type": "string", "description": "Current role or focus headline (0..80 chars)." },
+        "focusDomains": { "type": "array", "description": "Up to 10 active life domains." },
+        "dailyFocusHours": { "type": "integer", "description": "Realistic deep focus capacity per day (1..16)." },
+        "onboardingCompleted": { "type": "boolean", "description": "Whether initial onboarding has been completed." },
+        "createdAt": { "type": "string", "format": "date-time", "description": "Server timestamp set via FieldValue.serverTimestamp()." },
+        "updatedAt": { "type": "string", "format": "date-time", "description": "Server timestamp updated via FieldValue.serverTimestamp()." }
+      },
+      "required": ["userId", "displayName", "onboardingCompleted", "createdAt", "updatedAt"]
+    },
+    "TaskItem": {
+      "title": "TaskItem",
+      "description": "Actionable task with priority, deadline, status, category, and recurrence.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "title": { "type": "string" },
+        "description": { "type": "string" },
+        "priority": { "type": "string", "enum": ["CRITICAL", "HIGH", "MEDIUM", "LOW"] },
+        "status": { "type": "string", "enum": ["TODO", "IN_PROGRESS", "BLOCKED", "DONE"] },
+        "category": { "type": "string" },
+        "dueDate": { "type": "string" },
+        "recurrence": { "type": "string", "enum": ["NONE", "DAILY", "WEEKLY", "MONTHLY"] },
+        "projectId": { "type": "string" },
+        "goalId": { "type": "string" },
+        "estimatedMinutes": { "type": "integer" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "title", "priority", "status", "category", "recurrence", "estimatedMinutes", "createdAt", "updatedAt"]
+    },
+    "ProjectItem": {
+      "title": "ProjectItem",
+      "description": "Structured project or venture workspace container.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "name": { "type": "string" },
+        "summary": { "type": "string" },
+        "domain": { "type": "string" },
+        "status": { "type": "string", "enum": ["ACTIVE", "ON_HOLD", "COMPLETED", "ARCHIVED"] },
+        "targetDate": { "type": "string" },
+        "progressPercent": { "type": "integer" },
+        "nextAction": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "name", "domain", "status", "progressPercent", "createdAt", "updatedAt"]
+    },
+    "GoalItem": {
+      "title": "GoalItem",
+      "description": "Measurable goal and habit tracker with milestones and streak tracking.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "title": { "type": "string" },
+        "description": { "type": "string" },
+        "domain": { "type": "string" },
+        "horizon": { "type": "string", "enum": ["WEEKLY", "MONTHLY", "QUARTERLY", "YEARLY"] },
+        "status": { "type": "string", "enum": ["ACTIVE", "ACHIEVED", "PAUSED"] },
+        "targetDate": { "type": "string" },
+        "targetValue": { "type": "integer" },
+        "currentValue": { "type": "integer" },
+        "unit": { "type": "string" },
+        "milestones": { "type": "array" },
+        "completedMilestones": { "type": "array" },
+        "habitStreakDays": { "type": "integer" },
+        "lastCheckInDate": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "title", "domain", "horizon", "status", "targetValue", "currentValue", "unit", "habitStreakDays", "createdAt", "updatedAt"]
+    },
+    "PlannerBlock": {
+      "title": "PlannerBlock",
+      "description": "Realistic scheduled time block inside the daily planner.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "date": { "type": "string" },
+        "startMinutes": { "type": "integer" },
+        "durationMinutes": { "type": "integer" },
+        "title": { "type": "string" },
+        "blockType": { "type": "string", "enum": ["DEEP_WORK", "ADMIN", "MEETING", "RESEARCH", "HABIT", "RECOVERY"] },
+        "linkedTaskId": { "type": "string" },
+        "notes": { "type": "string" },
+        "completed": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "date", "startMinutes", "durationMinutes", "title", "blockType", "completed", "createdAt", "updatedAt"]
+    },
+    "CaptureItem": {
+      "title": "CaptureItem",
+      "description": "Quick capture inbox item for ideas, notes, and voice transcripts.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "title": { "type": "string" },
+        "content": { "type": "string" },
+        "captureType": { "type": "string", "enum": ["IDEA", "NOTE", "VOICE_TRANSCRIPT"] },
+        "tags": { "type": "array" },
+        "processed": { "type": "boolean" },
+        "linkedTaskId": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "title", "content", "captureType", "processed", "createdAt", "updatedAt"]
+    },
+    "ChiefOfStaffMessage": {
+      "title": "ChiefOfStaffMessage",
+      "description": "Persistent conversation history with the AI Chief of Staff grounded in user records.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "role": { "type": "string", "enum": ["USER", "ASSISTANT"] },
+        "content": { "type": "string" },
+        "contextSnapshot": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "role", "content", "createdAt", "updatedAt"]
+    },
+    "FocusSession": {
+      "title": "FocusSession",
+      "description": "Logged Deep Focus / Pomodoro work session optionally linked to a task or planner block.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "title": { "type": "string" },
+        "preset": { "type": "string", "enum": ["CLASSIC_25_5", "DEEP_50_10", "ULTRA_90_20", "CUSTOM"] },
+        "focusMinutes": { "type": "integer" },
+        "actualSeconds": { "type": "integer" },
+        "date": { "type": "string" },
+        "linkedTaskId": { "type": "string" },
+        "linkedBlockId": { "type": "string" },
+        "completed": { "type": "boolean" },
+        "notes": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "title", "preset", "focusMinutes", "actualSeconds", "date", "completed", "createdAt", "updatedAt"]
+    },
+    "ResearchItem": {
+      "title": "ResearchItem",
+      "description": "Academic & research entry covering thesis milestones, literature papers, research notes, and supervisor meetings.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "itemType": { "type": "string", "enum": ["MILESTONE", "LITERATURE", "NOTE", "SUPERVISOR_MEETING"] },
+        "title": { "type": "string" },
+        "authorsOrSpeaker": { "type": "string" },
+        "venueOrTopic": { "type": "string" },
+        "date": { "type": "string" },
+        "status": { "type": "string", "enum": ["PLANNED", "IN_PROGRESS", "READING", "REVIEWED", "COMPLETED"] },
+        "notes": { "type": "string" },
+        "actionItems": { "type": "array" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "itemType", "title", "status", "createdAt", "updatedAt"]
+    },
+    "ScholarshipItem": {
+      "title": "ScholarshipItem",
+      "description": "Scholarship or opportunity pipeline entry with institution, funding, eligibility, documents, and deadline.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "name": { "type": "string" },
+        "institution": { "type": "string" },
+        "fundingDetails": { "type": "string" },
+        "deadline": { "type": "string" },
+        "status": { "type": "string", "enum": ["RESEARCHING", "ELIGIBLE", "IN_PROGRESS", "SUBMITTED", "INTERVIEW", "AWARDED", "DECLINED"] },
+        "eligibilityNotes": { "type": "string" },
+        "requiredDocs": { "type": "array" },
+        "completedDocs": { "type": "array" },
+        "portalUrl": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "name", "institution", "status", "createdAt", "updatedAt"]
+    },
+    "FinanceEntry": {
+      "title": "FinanceEntry",
+      "description": "Personal finance income or expense ledger entry stored in integer minor units (cents).",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "entryType": { "type": "string", "enum": ["INCOME", "EXPENSE"] },
+        "title": { "type": "string" },
+        "category": { "type": "string" },
+        "amountCents": { "type": "integer" },
+        "currency": { "type": "string" },
+        "date": { "type": "string" },
+        "notes": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "entryType", "title", "category", "amountCents", "currency", "date", "createdAt", "updatedAt"]
+    },
+    "FinanceGoal": {
+      "title": "FinanceGoal",
+      "description": "Personal finance category monthly budget or savings goal stored in integer minor units (cents).",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "goalType": { "type": "string", "enum": ["BUDGET", "SAVINGS"] },
+        "name": { "type": "string" },
+        "category": { "type": "string" },
+        "targetCents": { "type": "integer" },
+        "savedCents": { "type": "integer" },
+        "currency": { "type": "string" },
+        "targetDate": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "goalType", "name", "category", "targetCents", "savedCents", "currency", "createdAt", "updatedAt"]
+    },
+    "CareerItem": {
+      "title": "CareerItem",
+      "description": "Career development record covering learning paths, courses, skills, and portfolio artifacts.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "itemType": { "type": "string", "enum": ["LEARNING_PATH", "COURSE", "SKILL", "PORTFOLIO"] },
+        "title": { "type": "string" },
+        "providerOrStack": { "type": "string" },
+        "status": { "type": "string", "enum": ["PLANNED", "ACTIVE", "COMPLETED"] },
+        "progressPercent": { "type": "integer" },
+        "targetDate": { "type": "string" },
+        "notes": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "itemType", "title", "status", "progressPercent", "createdAt", "updatedAt"]
+    },
+    "VentureItem": {
+      "title": "VentureItem",
+      "description": "Business ventures workspace entry for ventures, contacts, and content calendar items.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "itemType": { "type": "string", "enum": ["VENTURE", "CONTACT", "CONTENT"] },
+        "ventureName": { "type": "string" },
+        "title": { "type": "string" },
+        "roleOrChannel": { "type": "string" },
+        "contactInfo": { "type": "string" },
+        "status": { "type": "string", "enum": ["IDEA", "ACTIVE", "DRAFT", "SCHEDULED", "PUBLISHED", "PAUSED"] },
+        "scheduledDate": { "type": "string" },
+        "notes": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "itemType", "ventureName", "title", "status", "createdAt", "updatedAt"]
+    },
+    "WeeklyReview": {
+      "title": "WeeklyReview",
+      "description": "Structured weekly reflection and performance snapshot.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "weekStartDate": { "type": "string" },
+        "wins": { "type": "string" },
+        "blockers": { "type": "string" },
+        "nextWeekPriorities": { "type": "string" },
+        "energyRating": { "type": "integer" },
+        "tasksCompletedCount": { "type": "integer" },
+        "focusMinutesLogged": { "type": "integer" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "weekStartDate", "wins", "energyRating", "tasksCompletedCount", "focusMinutesLogged", "createdAt", "updatedAt"]
+    },
+    "AppRestrictionRule": {
+      "title": "AppRestrictionRule",
+      "description": "Per-app social media restriction, daily budget, friction gate, and minimalist launcher visibility rule.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "packageName": { "type": "string" },
+        "appLabel": { "type": "string" },
+        "category": { "type": "string", "enum": ["SOCIAL", "VIDEO", "GAMING", "NEWS", "OTHER"] },
+        "dailyLimitMinutes": { "type": "integer" },
+        "blockDuringFocus": { "type": "boolean" },
+        "requireIntentionPause": { "type": "boolean" },
+        "pauseSeconds": { "type": "integer" },
+        "hiddenFromHome": { "type": "boolean" },
+        "pinnedEssential": { "type": "boolean" },
+        "blockedAttempts": { "type": "integer" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "packageName", "appLabel", "category", "dailyLimitMinutes", "blockDuringFocus", "requireIntentionPause", "pauseSeconds", "hiddenFromHome", "pinnedEssential", "blockedAttempts", "createdAt", "updatedAt"]
+    },
+    "FocusSchedule": {
+      "title": "FocusSchedule",
+      "description": "Recurring daily Focus Window that enforces app restrictions and optional Do Not Disturb.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "name": { "type": "string" },
+        "startMinutes": { "type": "integer" },
+        "endMinutes": { "type": "integer" },
+        "daysOfWeek": { "type": "array" },
+        "strictMode": { "type": "boolean" },
+        "autoDnd": { "type": "boolean" },
+        "enabled": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "name", "startMinutes", "endMinutes", "strictMode", "autoDnd", "enabled", "createdAt", "updatedAt"]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": { "$ref": "#/entities/UserProfile" },
+      "description": "Private user profile, onboarding state, and focus configuration."
+    },
+    "/users/{userId}/tasks/{taskId}": {
+      "schema": { "$ref": "#/entities/TaskItem" },
+      "description": "User-owned tasks with priority, deadlines, status, categories, and recurrence."
+    },
+    "/users/{userId}/projects/{projectId}": {
+      "schema": { "$ref": "#/entities/ProjectItem" },
+      "description": "User-owned projects and ventures."
+    },
+    "/users/{userId}/goals/{goalId}": {
+      "schema": { "$ref": "#/entities/GoalItem" },
+      "description": "User-owned goals, milestones, and habit streaks."
+    },
+    "/users/{userId}/planner_blocks/{blockId}": {
+      "schema": { "$ref": "#/entities/PlannerBlock" },
+      "description": "User-owned daily planner time blocks."
+    },
+    "/users/{userId}/captures/{captureId}": {
+      "schema": { "$ref": "#/entities/CaptureItem" },
+      "description": "User-owned quick capture inbox notes, ideas, and voice transcripts."
+    },
+    "/users/{userId}/ai_messages/{messageId}": {
+      "schema": { "$ref": "#/entities/ChiefOfStaffMessage" },
+      "description": "Persistent AI Chief of Staff conversation messages."
+    },
+    "/users/{userId}/focus_sessions/{sessionId}": {
+      "schema": { "$ref": "#/entities/FocusSession" },
+      "description": "Logged Deep Focus / Pomodoro sessions linked to tasks or planner blocks."
+    },
+    "/users/{userId}/focus_rules/{ruleId}": {
+      "schema": { "$ref": "#/entities/AppRestrictionRule" },
+      "description": "Per-app social media restriction rules, budgets, friction pauses, and pinned launcher essentials."
+    },
+    "/users/{userId}/focus_schedules/{scheduleId}": {
+      "schema": { "$ref": "#/entities/FocusSchedule" },
+      "description": "Scheduled Focus Windows for automatic social media lock and Do Not Disturb."
+    },
+    "/users/{userId}/research_items/{itemId}": {
+      "schema": { "$ref": "#/entities/ResearchItem" },
+      "description": "Academic & research thesis milestones, literature, research notes, and supervisor meetings."
+    },
+    "/users/{userId}/scholarships/{scholarshipId}": {
+      "schema": { "$ref": "#/entities/ScholarshipItem" },
+      "description": "Scholarship and opportunity pipeline records."
+    },
+    "/users/{userId}/finance_entries/{entryId}": {
+      "schema": { "$ref": "#/entities/FinanceEntry" },
+      "description": "Personal finance income and expense entries."
+    },
+    "/users/{userId}/finance_goals/{goalId}": {
+      "schema": { "$ref": "#/entities/FinanceGoal" },
+      "description": "Personal finance monthly budgets and savings goals."
+    },
+    "/users/{userId}/career_items/{itemId}": {
+      "schema": { "$ref": "#/entities/CareerItem" },
+      "description": "Career learning paths, courses, skills, and portfolio progress."
+    },
+    "/users/{userId}/venture_items/{itemId}": {
+      "schema": { "$ref": "#/entities/VentureItem" },
+      "description": "Business ventures, contacts, and content calendars."
+    },
+    "/users/{userId}/weekly_reviews/{reviewId}": {
+      "schema": { "$ref": "#/entities/WeeklyReview" },
+      "description": "Weekly reviews and reflection logs."
+    }
+  }
+}

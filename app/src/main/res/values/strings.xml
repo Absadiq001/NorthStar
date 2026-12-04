@@ -1,0 +1,24 @@
+<resources>
+    <string name="app_name">Northstar</string>
+    <string name="app_wordmark">NORTHSTAR</string>
+    <string name="app_tagline">Your Life. Your Ambition. One Direction.</string>
+    <string name="auth_sign_in_google">Sign in with Google</string>
+    <string name="auth_subtitle">Your private personal AI operating system for strategy, execution, and clarity.</string>
+    <string name="nav_dashboard">Overview</string>
+    <string name="nav_chief_of_staff">Chief of Staff</string>
+    <string name="nav_tasks">Tasks</string>
+    <string name="nav_planner">Daily Planner</string>
+    <string name="nav_projects">Projects</string>
+    <string name="nav_goals">Goals &amp; Habits</string>
+    <string name="nav_capture">Quick Capture</string>
+    <string name="nav_focus">Total Focus</string>
+    <string name="nav_settings">Settings</string>
+    <string name="launcher_home_label">Northstar Focus Home</string>
+    <string name="cd_open_menu">Open navigation drawer</string>
+    <string name="cd_global_search">Open global search</string>
+    <string name="cd_notifications">Open notification centre</string>
+    <string name="cd_quick_capture">Quick capture</string>
+    <string name="cd_northstar_emblem">Northstar emblem</string>
+    <string name="cd_focus_shield">Focus shield status</string>
+    <string name="cd_wallpaper_preview">Focus wallpaper live preview</string>
+</resources>
